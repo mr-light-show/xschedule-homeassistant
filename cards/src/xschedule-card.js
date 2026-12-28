@@ -411,9 +411,6 @@ class XScheduleCard extends LitElement {
     const isIdle = this._isIdle();
     const hasActivePlaylist = this._hasActivePlaylist();
     
-    // Home Assistant MediaPlayerEntityFeature standard values
-    // Source: homeassistant.components.media_player.MediaPlayerEntityFeature
-    
     // Idle state logic
     if (isIdle || !hasActivePlaylist) {
       const playlistHidden = this.config.playlistDisplay === 'hidden';
@@ -937,9 +934,7 @@ class XScheduleCard extends LitElement {
 
   _selectPlaylist(playlist) {
     const entity = this._entity;
-        
-    // Feature flags from Home Assistant
-    
+
     const isXSchedule = this._isXSchedulePlayer();
     
     // For xSchedule, prefer PLAY_MEDIA

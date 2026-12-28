@@ -11,10 +11,17 @@ def _parse_js_features() -> dict[str, int]:
     text = FEATURES_JS.read_text()
     block = re.search(r"export const FEATURES = \{(.*?)\};", text, re.S)
     assert block, "FEATURES object not found in ha-features.js"
-    return {
+    body = block.group(1)
+    entries = [line for line in body.splitlines() if line.strip()]
+    parsed = {
         name: int(value, 16)
-        for name, value in re.findall(r"^\s*([A-Z_]+):\s*(0x[0-9a-fA-F]+)", block.group(1), re.M)
+        for name, value in re.findall(r"^\s*([A-Z_]+):\s*(0x[0-9a-fA-F]+),?\s*$", body, re.M)
     }
+    assert len(parsed) == len(entries), (
+        "ha-features.js has FEATURES entries not written as `NAME: 0xHEX,` "
+        f"({len(entries)} lines, {len(parsed)} parsed)"
+    )
+    return parsed
 
 
 def test_js_features_match_home_assistant():

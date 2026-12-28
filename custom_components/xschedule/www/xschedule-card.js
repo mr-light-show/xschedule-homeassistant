@@ -625,9 +625,6 @@ class XScheduleCard extends i {
     const isIdle = this._isIdle();
     const hasActivePlaylist = this._hasActivePlaylist();
     
-    // Home Assistant MediaPlayerEntityFeature standard values
-    // Source: homeassistant.components.media_player.MediaPlayerEntityFeature
-    
     // Idle state logic
     if (isIdle || !hasActivePlaylist) {
       const playlistHidden = this.config.playlistDisplay === 'hidden';
@@ -1151,9 +1148,7 @@ class XScheduleCard extends i {
 
   _selectPlaylist(playlist) {
     const entity = this._entity;
-        
-    // Feature flags from Home Assistant
-    
+
     const isXSchedule = this._isXSchedulePlayer();
     
     // For xSchedule, prefer PLAY_MEDIA
@@ -2642,8 +2637,7 @@ class XScheduleCardEditor extends i {
   _resetToDefaults() {
     if (confirm('Reset all settings to Simple mode defaults?')) {
       this.config = applyMode(this.config, 'simple');
-
-    fireConfigChanged(this, this.config);
+      fireConfigChanged(this, this.config);
     }
   }
 

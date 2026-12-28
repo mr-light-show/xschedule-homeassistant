@@ -717,8 +717,7 @@ class XScheduleCardEditor extends i {
   _resetToDefaults() {
     if (confirm('Reset all settings to Simple mode defaults?')) {
       this.config = applyMode(this.config, 'simple');
-
-    fireConfigChanged(this, this.config);
+      fireConfigChanged(this, this.config);
     }
   }
 
