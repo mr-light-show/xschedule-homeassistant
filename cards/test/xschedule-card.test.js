@@ -1097,7 +1097,7 @@ describe('XScheduleCard', () => {
         'media_player.pandora',
         'idle',
         {
-          supported_features: 0x400, // SELECT_SOURCE only
+          supported_features: 0x800, // SELECT_SOURCE only
           source_list: ['My Playlist', 'Another Playlist']
         }
       );
@@ -1143,7 +1143,7 @@ describe('XScheduleCard', () => {
         'idle',
         {
           integration: 'xschedule',  // Mark as xSchedule player
-          supported_features: 0x600, // BOTH (0x200 | 0x400)
+          supported_features: 0xA00, // BOTH (0x200 | 0x800)
           source_list: ['Test Playlist']
         }
       );
@@ -1216,7 +1216,7 @@ describe('XScheduleCard', () => {
         'media_player.pandora',
         'playing',
         {
-          supported_features: 0x400, // SELECT_SOURCE only
+          supported_features: 0x800, // SELECT_SOURCE only
           source_list: ['Station 1', 'Station 2', 'Station 3'],
           source: 'Station 1'
         }
@@ -1241,7 +1241,7 @@ describe('XScheduleCard', () => {
         'media_player.pandora',
         'playing',
         {
-          supported_features: 0x400,
+          supported_features: 0x800,
           source_list: ['Station 1', 'Station 2'],
           source: 'Station 1'
         }
@@ -1308,7 +1308,7 @@ describe('XScheduleCard', () => {
         'media_player.pandora',
         'playing',
         {
-          supported_features: 0x400,
+          supported_features: 0x800,
           source_list: ['Station 1', 'Station 2'],
           source: 'Station 1'
         }
@@ -1331,7 +1331,7 @@ describe('XScheduleCard', () => {
         'media_player.pandora',
         'playing',
         {
-          supported_features: 0x600, // Both PLAY_MEDIA and SELECT_SOURCE
+          supported_features: 0xA00, // Both PLAY_MEDIA and SELECT_SOURCE
           source_list: ['Station 1', 'Station 2'],
           source: 'Station 1'  // Currently playing
         }
@@ -1372,7 +1372,7 @@ describe('XScheduleCard', () => {
         'media_player.pandora',
         'idle',
         {
-          supported_features: 0x600, // Both PLAY_MEDIA and SELECT_SOURCE
+          supported_features: 0xA00, // Both PLAY_MEDIA and SELECT_SOURCE
           source_list: ['Station 1', 'Station 2']
         }
       );
@@ -1397,7 +1397,7 @@ describe('XScheduleCard', () => {
         'idle',
         {
           integration: 'xschedule',
-          supported_features: 0x600, // Both PLAY_MEDIA and SELECT_SOURCE
+          supported_features: 0xA00, // Both PLAY_MEDIA and SELECT_SOURCE
           source_list: ['Playlist 1']
         }
       );
@@ -1449,7 +1449,7 @@ describe('XScheduleCard', () => {
         'media_player.pandora',
         'playing',
         {
-          supported_features: 0x600,
+          supported_features: 0xA00,
           source: 'My Station',
           media_title: 'Song Name by Artist',
           source_list: ['My Station', 'Another Station']
@@ -1472,7 +1472,7 @@ describe('XScheduleCard', () => {
         'media_player.pandora',
         'playing',
         {
-          supported_features: 0x600,
+          supported_features: 0xA00,
           source: 'My Station',
           media_title: 'Song Name',
           source_list: ['My Station']
@@ -1495,7 +1495,7 @@ describe('XScheduleCard', () => {
         'media_player.pandora',
         'playing',
         {
-          supported_features: 0x4A01, // PLAY(0x4000)|PAUSE(0x1)|PLAY_MEDIA(0x200)|SELECT_SOURCE(0x800)
+          supported_features: 0x4A01, // PLAY(0x8000)|PAUSE(0x1)|PLAY_MEDIA(0x200)|SELECT_SOURCE(0x800)
           source: 'My Station',
           media_title: 'Song Name',
           source_list: ['My Station']
@@ -1522,7 +1522,7 @@ describe('XScheduleCard', () => {
         'media_player.pandora',
         'idle',
         {
-          supported_features: 0x600,
+          supported_features: 0xA00,
           source: null,
           source_list: ['Station 1', 'Station 2']
         }
@@ -1543,7 +1543,7 @@ describe('XScheduleCard', () => {
         'media_player.pandora',
         'idle',
         {
-          supported_features: 0x600,
+          supported_features: 0xA00,
           source: null,
           source_list: ['My Station']
         }
@@ -1563,7 +1563,7 @@ describe('XScheduleCard', () => {
         'media_player.pandora',
         'playing',
         {
-          supported_features: 0x600,
+          supported_features: 0xA00,
           source: 'My Station',
           source_list: ['My Station']
         }
@@ -1586,7 +1586,7 @@ describe('XScheduleCard', () => {
         'media_player.pandora',
         'playing',
         {
-          supported_features: 0x600,
+          supported_features: 0xA00,
           source: 'My Station',
           source_list: ['My Station', 'Another Station']
         }
@@ -1613,7 +1613,7 @@ describe('XScheduleCard', () => {
         'media_player.pandora',
         'playing',
         {
-          supported_features: 0x600,
+          supported_features: 0xA00,
           source: 'Station 1',
           source_list: ['Station 1', 'Station 2']
         }
@@ -1642,7 +1642,7 @@ describe('XScheduleCard', () => {
         'media_player.pandora',
         'idle',
         {
-          supported_features: 0x600,
+          supported_features: 0xA00,
           source: null,
           source_list: ['Station 1', 'Station 2']
         }
@@ -1669,7 +1669,7 @@ describe('XScheduleCard', () => {
         'media_player.basic',
         'playing',
         {
-          supported_features: 0x4001, // Only PLAY (0x4000) and PAUSE (0x1) - no PREV/NEXT
+          supported_features: 0x8001, // Only PLAY (0x8000) and PAUSE (0x1) - no PREV/NEXT
           source: 'Something'
         }
       );
@@ -1694,7 +1694,7 @@ describe('XScheduleCard', () => {
         'playing',
         {
           integration: 'xschedule',
-          supported_features: 0x5131, // PREV(0x10)|NEXT(0x20)|TURN_OFF(0x100)|PLAY(0x4000)|PAUSE(0x1)|STOP(0x1000)
+          supported_features: 0x5131, // PREV(0x10)|NEXT(0x20)|TURN_OFF(0x100)|PLAY(0x8000)|PAUSE(0x1)|STOP(0x1000)
           media_playlist: 'Test'
         }
       );
@@ -1714,7 +1714,7 @@ describe('XScheduleCard', () => {
         'media_player.basic',
         'playing',
         {
-          supported_features: 0x4031, // PLAY(0x4000)|PAUSE(0x1)|PREV(0x10)|NEXT(0x20) - no TURN_OFF
+          supported_features: 0x4031, // PLAY(0x8000)|PAUSE(0x1)|PREV(0x10)|NEXT(0x20) - no TURN_OFF
           source: 'Something'
         }
       );
@@ -1735,7 +1735,7 @@ describe('XScheduleCard', () => {
         'media_player.basic',
         'playing',
         {
-          supported_features: 0x4031, // PLAY(0x4000)|PAUSE(0x1)|PREV(0x10)|NEXT(0x20) - no STOP
+          supported_features: 0x4031, // PLAY(0x8000)|PAUSE(0x1)|PREV(0x10)|NEXT(0x20) - no STOP
           source: 'Something'
         }
       );

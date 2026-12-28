@@ -5,22 +5,8 @@
  */
 
 import { LitElement, html, css } from 'lit';
+import { FEATURES, supportsFeature } from './shared/ha-features.js';
 
-// Home Assistant MediaPlayerEntityFeature standard values
-// Source: homeassistant.components.media_player.MediaPlayerEntityFeature
-const FEATURE_PAUSE = 0x1;           // MediaPlayerEntityFeature.PAUSE
-const FEATURE_SEEK = 0x2;            // MediaPlayerEntityFeature.SEEK
-const FEATURE_VOLUME_SET = 0x4;      // MediaPlayerEntityFeature.VOLUME_SET
-const FEATURE_VOLUME_MUTE = 0x8;     // MediaPlayerEntityFeature.VOLUME_MUTE
-const FEATURE_PREVIOUS = 0x10;       // MediaPlayerEntityFeature.PREVIOUS_TRACK
-const FEATURE_NEXT = 0x20;           // MediaPlayerEntityFeature.NEXT_TRACK
-const FEATURE_TURN_ON = 0x80;        // MediaPlayerEntityFeature.TURN_ON
-const FEATURE_TURN_OFF = 0x100;      // MediaPlayerEntityFeature.TURN_OFF
-const FEATURE_PLAY_MEDIA = 0x200;    // MediaPlayerEntityFeature.PLAY_MEDIA
-const FEATURE_SELECT_SOURCE = 0x800; // MediaPlayerEntityFeature.SELECT_SOURCE
-const FEATURE_STOP = 0x1000;         // MediaPlayerEntityFeature.STOP
-const FEATURE_PLAY = 0x4000;         // MediaPlayerEntityFeature.PLAY
-const FEATURE_BROWSE_MEDIA = 0x20000; // MediaPlayerEntityFeature.BROWSE_MEDIA
 const COLLAPSE_MODES = new Set(['expanded', 'collapsed', 'playing', 'playing_soon']);
 
 function normalizeNonNegativeInteger(value, fallback) {
@@ -210,8 +196,7 @@ class XSchedulePlaylistBrowser extends LitElement {
     if (this.config.expandable_playlists === false) return false;
     
     // Check if player actually supports browse_media
-    const features = this._entity.attributes.supported_features || 0;
-    return (features & FEATURE_BROWSE_MEDIA) !== 0;
+    return supportsFeature(this._entity, FEATURES.BROWSE_MEDIA);
   }
 
   async _fetchScheduleInfo(forceRefresh = false) {
@@ -782,24 +767,23 @@ class XSchedulePlaylistBrowser extends LitElement {
 
     try {
       const entity = this._hass.states[this.config.entity];
-      const features = entity?.attributes?.supported_features || 0;
       
       const isXSchedule = this._isXSchedulePlayer();
       
       // For xSchedule, prefer PLAY_MEDIA
       // For generic players, prefer SELECT_SOURCE (standard way to change source)
-      if (isXSchedule && (features & FEATURE_PLAY_MEDIA)) {
+      if (isXSchedule && supportsFeature(entity, FEATURES.PLAY_MEDIA)) {
         await this._hass.callService('media_player', 'play_media', {
           entity_id: this.config.entity,
           media_content_type: 'playlist',
           media_content_id: playlistName,
         });
-      } else if (features & FEATURE_SELECT_SOURCE) {
+      } else if (supportsFeature(entity, FEATURES.SELECT_SOURCE)) {
         await this._hass.callService('media_player', 'select_source', {
           entity_id: this.config.entity,
           source: playlistName,
         });
-      } else if (features & FEATURE_PLAY_MEDIA) {
+      } else if (supportsFeature(entity, FEATURES.PLAY_MEDIA)) {
         // Fallback to PLAY_MEDIA for players that only support that
         await this._hass.callService('media_player', 'play_media', {
           entity_id: this.config.entity,
