@@ -1859,7 +1859,11 @@ window.customCards.push({
 
 // Register card editor
 XScheduleCard.getConfigElement = async () => {
-  await import('./xschedule-card-editor.js');
+  // Loaded on demand from its own file so the dashboard never pays for editor code.
+  // Reuse the card's ?t= cache-buster; the non-literal specifier also keeps Rollup
+  // from inlining the editor into this bundle.
+  const version = new URL(import.meta.url).search;
+  await import(`./xschedule-card-editor.js${version}`);
   return document.createElement('xschedule-card-editor');
 };
 
