@@ -65,7 +65,14 @@ async def async_setup_entry(
     # unload, so a stale registry would suppress creating the new sensors.
     registries = hass.data.setdefault(SENSOR_REGISTRY_KEY, {})
     sensor_registry = registries[config_entry.entry_id] = {}
-    config_entry.async_on_unload(lambda: registries.pop(config_entry.entry_id, None))
+
+    @callback
+    def _clear_registry() -> None:
+        # Must return None: HA schedules any truthy return value of an
+        # on_unload callback as a task, which fails the unload.
+        registries.pop(config_entry.entry_id, None)
+
+    config_entry.async_on_unload(_clear_registry)
 
     # If controller status is empty, try to fetch it
     if not media_player_entity._controller_status:
