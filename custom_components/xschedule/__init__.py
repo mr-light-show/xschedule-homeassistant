@@ -106,7 +106,12 @@ async def _copy_cards_to_www(hass: HomeAssistant) -> dict[str, int]:
         dest_dir.mkdir(exist_ok=True)
 
         # Cards to copy
-        cards = ["xschedule-card.js", "xschedule-playlist-browser.js"]
+        # The editor is lazy-loaded by the card (not a registered resource)
+        cards = [
+            "xschedule-card.js",
+            "xschedule-card-editor.js",
+            "xschedule-playlist-browser.js",
+        ]
 
         for card in cards:
             source_file = source_dir / card
