@@ -156,7 +156,7 @@ cards/node_modules/
 yarn.lock
 
 # Release artifacts
-release/
+/release/
 *.zip
 *.tar.gz
 
