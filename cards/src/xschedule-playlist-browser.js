@@ -7,6 +7,7 @@
 import { LitElement, html, css } from 'lit';
 import { FEATURES, supportsFeature } from './shared/ha-features.js';
 import { isXSchedulePlayer } from './shared/xschedule-entity.js';
+import { fireConfigChanged } from './shared/events.js';
 import { fetchBrowseSongs } from './shared/browse-songs.js';
 
 const COLLAPSE_MODES = new Set(['expanded', 'collapsed', 'playing', 'playing_soon']);
@@ -1052,12 +1053,7 @@ class XSchedulePlaylistBrowserEditor extends LitElement {
       [target.configValue]: value,
     };
 
-    const event = new CustomEvent('config-changed', {
-      detail: { config: newConfig },
-      bubbles: true,
-      composed: true,
-    });
-    this.dispatchEvent(event);
+    fireConfigChanged(this, newConfig);
   }
 
   render() {

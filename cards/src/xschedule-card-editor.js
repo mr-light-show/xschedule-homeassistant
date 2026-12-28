@@ -6,6 +6,7 @@
 
 import { LitElement, html, css } from 'lit';
 import { resolveConfig, applyMode } from './shared/mode-presets.js';
+import { fireConfigChanged } from './shared/events.js';
 
 const MODE_OPTIONS = [
   { value: 'simple', label: 'Simple (Default)' },
@@ -485,12 +486,7 @@ class XScheduleCardEditor extends LitElement {
     // Replace config entirely (don't merge with old preset-related properties)
     this.config = applyMode(this.config, e.target.value);
 
-    const event = new CustomEvent('config-changed', {
-      detail: { config: this.config },
-      bubbles: true,
-      composed: true,
-    });
-    this.dispatchEvent(event);
+    fireConfigChanged(this, this.config);
   }
 
   _valueChanged(e) {
@@ -549,24 +545,14 @@ class XScheduleCardEditor extends LitElement {
     if (confirm('Reset all settings to Simple mode defaults?')) {
       this.config = applyMode(this.config, 'simple');
 
-      const event = new CustomEvent('config-changed', {
-        detail: { config: this.config },
-        bubbles: true,
-        composed: true,
-      });
-      this.dispatchEvent(event);
+    fireConfigChanged(this, this.config);
     }
   }
 
   _updateConfig(updates) {
     this.config = { ...this.config, ...updates };
 
-    const event = new CustomEvent('config-changed', {
-      detail: { config: this.config },
-      bubbles: true,
-      composed: true,
-    });
-    this.dispatchEvent(event);
+    fireConfigChanged(this, this.config);
   }
 
   static get styles() {
