@@ -116,6 +116,107 @@ const MODE_PRESETS = {
   },
 };
 
+
+/** Preset for a mode; unknown modes fall back to `simple`. */
+function presetFor(mode) {
+  return MODE_PRESETS[mode] || MODE_PRESETS.simple;
+}
+
+/** Config keys controlled by mode presets. */
+function presetKeys() {
+  return new Set(Object.keys(MODE_PRESETS.simple));
+}
+
+/** Expand a (possibly partial) saved config: preset values, then user overrides. */
+function resolveConfig(config) {
+  const mode = config.mode || 'simple';
+  return {
+    entity: config.entity,
+    mode,
+    ...presetFor(mode),
+    ...config, // User config overrides preset
+  };
+}
+
+/**
+ * Build the config for switching to `mode`. Non-preset fields are preserved;
+ * preset keys take the mode's values, except `custom` which keeps the
+ * config's current values.
+ */
+function applyMode(config, mode) {
+  const keys = presetKeys();
+  const preserved = {};
+  for (const key in config) {
+    if (key !== 'entity' && key !== 'mode' && !keys.has(key)) {
+      preserved[key] = config[key];
+    }
+  }
+  let presetValues;
+  if (mode === 'custom') {
+    presetValues = {};
+    for (const key of keys) {
+      if (config[key] !== undefined) presetValues[key] = config[key];
+    }
+  } else {
+    presetValues = presetFor(mode);
+  }
+  return { ...preserved, entity: config.entity, mode, ...presetValues };
+}
+
+/**
+ * MediaPlayerEntityFeature flags used by the cards.
+ *
+ * Names and values must match Home Assistant's
+ * homeassistant/components/media_player/const.py. This is enforced by
+ * tests/test_card_feature_flags.py.
+ */
+const FEATURES = {
+  PAUSE: 0x1,
+  PREVIOUS_TRACK: 0x10,
+  NEXT_TRACK: 0x20,
+  TURN_OFF: 0x100,
+  PLAY_MEDIA: 0x200,
+  SELECT_SOURCE: 0x800,
+  STOP: 0x1000,
+  PLAY: 0x4000};
+
+/** True if the media_player entity advertises the given feature flag. */
+function supportsFeature(entity, flag) {
+  const features = entity?.attributes?.supported_features || 0;
+  return (features & flag) !== 0;
+}
+
+/** True if the media_player entity is the xSchedule integration (vs. a generic player). */
+function isXSchedulePlayer(entity) {
+  if (!entity?.attributes) return false;
+  const attrs = entity.attributes;
+  return (
+    attrs.integration === 'xschedule' ||
+    attrs.playlist_songs !== undefined ||
+    attrs.queue !== undefined
+  );
+}
+
+/**
+ * Fetch a playlist's songs via the standard media_player/browse_media
+ * WebSocket call, mapped to `{name, duration}` (duration in ms).
+ * Errors propagate; callers decide how to handle them.
+ */
+async function fetchBrowseSongs(hass, entityId, playlist) {
+  const result = await hass.callWS({
+    type: 'media_player/browse_media',
+    entity_id: entityId,
+    media_content_type: 'playlist',
+    media_content_id: playlist,
+  });
+  return (
+    result.children?.map((child) => ({
+      name: child.title,
+      duration: child.duration ? Math.round(child.duration * 1000) : 0,
+    })) || []
+  );
+}
+
 /**
  * xSchedule Media Player Card for Home Assistant
  *
@@ -171,16 +272,7 @@ class XScheduleCard extends i {
       throw new Error('You need to define an entity');
     }
 
-    const mode = config.mode || 'simple';
-    const modePreset = MODE_PRESETS[mode] || MODE_PRESETS.simple;
-
-    // Merge mode preset with custom config
-    this.config = {
-      entity: config.entity,
-      mode,
-      ...modePreset,
-      ...config, // User config overrides preset
-    };
+    this.config = resolveConfig(config);
   }
 
   connectedCallback() {
@@ -533,21 +625,12 @@ class XScheduleCard extends i {
     const isIdle = this._isIdle();
     const hasActivePlaylist = this._hasActivePlaylist();
     
-    // Home Assistant MediaPlayerEntityFeature standard values
-    // Source: homeassistant.components.media_player.MediaPlayerEntityFeature
-    const FEATURE_PAUSE = 0x1;          // MediaPlayerEntityFeature.PAUSE
-    const FEATURE_PREVIOUS = 0x10;      // MediaPlayerEntityFeature.PREVIOUS_TRACK
-    const FEATURE_NEXT = 0x20;          // MediaPlayerEntityFeature.NEXT_TRACK
-    const FEATURE_TURN_OFF = 0x100;     // MediaPlayerEntityFeature.TURN_OFF
-    const FEATURE_STOP = 0x1000;        // MediaPlayerEntityFeature.STOP
-    const FEATURE_PLAY = 0x4000;        // MediaPlayerEntityFeature.PLAY
-    
     // Idle state logic
     if (isIdle || !hasActivePlaylist) {
       const playlistHidden = this.config.playlistDisplay === 'hidden';
       
       // Only show play button if playlists are hidden and play is supported
-      if (playlistHidden && this._supportsFeature(FEATURE_PLAY)) {
+      if (playlistHidden && this._supportsFeature(FEATURES.PLAY)) {
         return x`
           <div class="playback-controls">
             <ha-icon-button
@@ -570,7 +653,7 @@ class XScheduleCard extends i {
 
     return x`
       <div class="playback-controls">
-        ${this.config.showPowerOffButton && this._supportsFeature(FEATURE_TURN_OFF) ? x`
+        ${this.config.showPowerOffButton && this._supportsFeature(FEATURES.TURN_OFF) ? x`
           <ha-icon-button
             @click=${this._handlePowerOff}
             title="Power Off (Stop All)"
@@ -580,7 +663,7 @@ class XScheduleCard extends i {
           </ha-icon-button>
         ` : ''}
 
-        ${this._supportsFeature(FEATURE_PREVIOUS) ? x`
+        ${this._supportsFeature(FEATURES.PREVIOUS_TRACK) ? x`
           <ha-icon-button
             @click=${this._handlePrevious}
             title="Previous"
@@ -589,7 +672,7 @@ class XScheduleCard extends i {
           </ha-icon-button>
         ` : ''}
 
-        ${this._supportsFeature(FEATURE_PLAY) || this._supportsFeature(FEATURE_PAUSE) ? x`
+        ${this._supportsFeature(FEATURES.PLAY) || this._supportsFeature(FEATURES.PAUSE) ? x`
           <ha-icon-button
             @click=${isPlaying ? this._handlePause : this._handlePlay}
             class="play-pause"
@@ -599,7 +682,7 @@ class XScheduleCard extends i {
           </ha-icon-button>
         ` : ''}
 
-        ${this._supportsFeature(FEATURE_STOP) ? x`
+        ${this._supportsFeature(FEATURES.STOP) ? x`
           <ha-icon-button
             @click=${this._handleStop}
             title="Stop"
@@ -608,7 +691,7 @@ class XScheduleCard extends i {
           </ha-icon-button>
         ` : ''}
 
-        ${this._supportsFeature(FEATURE_NEXT) ? x`
+        ${this._supportsFeature(FEATURES.NEXT_TRACK) ? x`
           <ha-icon-button
             @click=${this._handleNext}
             title="Next"
@@ -1031,13 +1114,7 @@ class XScheduleCard extends i {
 
   // Feature detection helpers
   _isXSchedulePlayer() {
-    if (!this._entity) return false;
-    // Detect xSchedule player by checking for xSchedule-specific attributes
-    return (
-      this._entity.attributes.integration === 'xschedule' ||
-      this._entity.attributes.playlist_songs !== undefined ||
-      this._entity.attributes.queue !== undefined
-    );
+    return isXSchedulePlayer(this._entity);
   }
 
   _supportsQueue() {
@@ -1055,26 +1132,14 @@ class XScheduleCard extends i {
   }
 
   _supportsFeature(feature) {
-    const features = this._entity?.attributes?.supported_features || 0;
-    return (features & feature) !== 0;
+    return supportsFeature(this._entity, feature);
   }
 
   async _fetchSongsViaBrowse(playlist) {
     if (!playlist) return [];
     
     try {
-      const result = await this._hass.callWS({
-        type: 'media_player/browse_media',
-        entity_id: this.config.entity,
-        media_content_type: 'playlist',
-        media_content_id: playlist
-      });
-      
-      // Map browse_media children to song format
-      return result.children?.map(child => ({
-        name: child.title,
-        duration: child.duration ? Math.round(child.duration * 1000) : 0
-      })) || [];
+      return await fetchBrowseSongs(this._hass, this.config.entity, playlist);
     } catch (err) {
       console.error('Failed to fetch songs via browse:', err);
       return [];
@@ -1083,28 +1148,23 @@ class XScheduleCard extends i {
 
   _selectPlaylist(playlist) {
     const entity = this._entity;
-    const features = entity?.attributes?.supported_features || 0;
-    
-    // Feature flags from Home Assistant
-    const SUPPORT_PLAY_MEDIA = 0x200;    // 512
-    const SUPPORT_SELECT_SOURCE = 0x400; // 1024
-    
+
     const isXSchedule = this._isXSchedulePlayer();
     
     // For xSchedule, prefer PLAY_MEDIA
     // For generic players, prefer SELECT_SOURCE (standard way to change source)
-    if (isXSchedule && (features & SUPPORT_PLAY_MEDIA)) {
+    if (isXSchedule && supportsFeature(entity, FEATURES.PLAY_MEDIA)) {
       this._hass.callService('media_player', 'play_media', {
         entity_id: this.config.entity,
         media_content_type: 'playlist',
         media_content_id: playlist,
       });
-    } else if (features & SUPPORT_SELECT_SOURCE) {
+    } else if (supportsFeature(entity, FEATURES.SELECT_SOURCE)) {
       this._hass.callService('media_player', 'select_source', {
         entity_id: this.config.entity,
         source: playlist,
       });
-    } else if (features & SUPPORT_PLAY_MEDIA) {
+    } else if (supportsFeature(entity, FEATURES.PLAY_MEDIA)) {
       // Fallback to PLAY_MEDIA for players that only support that
       this._hass.callService('media_player', 'play_media', {
         entity_id: this.config.entity,
@@ -2023,6 +2083,17 @@ XScheduleCard.getStubConfig = () => ({
   mode: 'simple',
 });
 
+/** Notify Home Assistant's card editor host that the card config changed. */
+function fireConfigChanged(element, config) {
+  element.dispatchEvent(
+    new CustomEvent('config-changed', {
+      detail: { config },
+      bubbles: true,
+      composed: true,
+    })
+  );
+}
+
 /**
  * xSchedule Card Editor
  *
@@ -2071,16 +2142,7 @@ class XScheduleCardEditor extends i {
       return;
     }
     
-    const mode = config.mode || 'simple';
-    const modePreset = MODE_PRESETS[mode] || MODE_PRESETS.simple;
-    
-    // Merge mode preset with config (same logic as card)
-    this.config = {
-      entity: config.entity,
-      mode,
-      ...modePreset,
-      ...config, // User config overrides preset
-    };
+    this.config = resolveConfig(config);
   }
 
   render() {
@@ -2514,60 +2576,10 @@ class XScheduleCardEditor extends i {
   }
 
   _modeChanged(e) {
-    const mode = e.target.value;
-    
-    // Get all keys that are in mode presets
-    const presetKeys = new Set(Object.keys(MODE_PRESETS.simple));
-    
-    // Extract current preset-related values BEFORE clearing
-    // These will be preserved when switching to custom mode
-    const currentPresetValues = {};
-    for (const key of presetKeys) {
-      if (this.config[key] !== undefined) {
-        currentPresetValues[key] = this.config[key];
-      }
-    }
-    
-    // Preserve all fields NOT in mode-presets (metadata, advanced settings, etc.)
-    const preservedFields = {};
-    for (const key in this.config) {
-      // Preserve: entity (handled separately), mode (handled separately), 
-      // and any field not in preset keys
-      if (key !== 'entity' && key !== 'mode' && !presetKeys.has(key)) {
-        preservedFields[key] = this.config[key];
-      }
-    }
-    
-    // Determine which preset values to use
-    let presetValuesToApply;
-    if (mode === 'custom') {
-      // Custom mode: preserve current preset values
-      presetValuesToApply = currentPresetValues;
-    } else {
-      // Preset mode: apply preset values
-      const modePreset = MODE_PRESETS[mode] || MODE_PRESETS.simple;
-      presetValuesToApply = modePreset;
-    }
-    
-    // Create new config: preset values override preset-related settings,
-    // but all non-preset fields are preserved
-    const newConfig = {
-      ...preservedFields, // Preserve all fields not in mode-presets
-      entity: this.config.entity,
-      mode,
-      ...presetValuesToApply, // Either current values (custom) or preset values
-    };
-    
     // Replace config entirely (don't merge with old preset-related properties)
-    this.config = newConfig;
-    
-    // Dispatch event with fresh config
-    const event = new CustomEvent('config-changed', {
-      detail: { config: this.config },
-      bubbles: true,
-      composed: true,
-    });
-    this.dispatchEvent(event);
+    this.config = applyMode(this.config, e.target.value);
+
+    fireConfigChanged(this, this.config);
   }
 
   _valueChanged(e) {
@@ -2624,53 +2636,15 @@ class XScheduleCardEditor extends i {
 
   _resetToDefaults() {
     if (confirm('Reset all settings to Simple mode defaults?')) {
-      // Use same logic as _modeChanged to properly reset to mode preset
-      const mode = 'simple';
-      const modePreset = MODE_PRESETS[mode] || MODE_PRESETS.simple;
-      
-      // Get all keys that are in mode presets (these will be replaced)
-      const presetKeys = new Set(Object.keys(MODE_PRESETS.simple));
-      
-      // Preserve all fields NOT in mode-presets (metadata, advanced settings, etc.)
-      const preservedFields = {};
-      for (const key in this.config) {
-        // Preserve: entity (handled separately), mode (handled separately), 
-        // and any field not in preset keys
-        if (key !== 'entity' && key !== 'mode' && !presetKeys.has(key)) {
-          preservedFields[key] = this.config[key];
-        }
-      }
-      
-      // Create new config with preset values and preserved non-preset fields
-      const newConfig = {
-        ...preservedFields, // Preserve all fields not in mode-presets
-        entity: this.config.entity,
-        mode,
-        ...modePreset,
-      };
-      
-      // Replace config entirely
-      this.config = newConfig;
-      
-      // Dispatch event with fresh config
-      const event = new CustomEvent('config-changed', {
-        detail: { config: this.config },
-        bubbles: true,
-        composed: true,
-      });
-      this.dispatchEvent(event);
+      this.config = applyMode(this.config, 'simple');
+      fireConfigChanged(this, this.config);
     }
   }
 
   _updateConfig(updates) {
     this.config = { ...this.config, ...updates };
 
-    const event = new CustomEvent('config-changed', {
-      detail: { config: this.config },
-      bubbles: true,
-      composed: true,
-    });
-    this.dispatchEvent(event);
+    fireConfigChanged(this, this.config);
   }
 
   static get styles() {

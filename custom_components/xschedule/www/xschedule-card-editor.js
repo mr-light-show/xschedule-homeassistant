@@ -116,6 +116,64 @@ const MODE_PRESETS = {
   },
 };
 
+
+/** Preset for a mode; unknown modes fall back to `simple`. */
+function presetFor(mode) {
+  return MODE_PRESETS[mode] || MODE_PRESETS.simple;
+}
+
+/** Config keys controlled by mode presets. */
+function presetKeys() {
+  return new Set(Object.keys(MODE_PRESETS.simple));
+}
+
+/** Expand a (possibly partial) saved config: preset values, then user overrides. */
+function resolveConfig(config) {
+  const mode = config.mode || 'simple';
+  return {
+    entity: config.entity,
+    mode,
+    ...presetFor(mode),
+    ...config, // User config overrides preset
+  };
+}
+
+/**
+ * Build the config for switching to `mode`. Non-preset fields are preserved;
+ * preset keys take the mode's values, except `custom` which keeps the
+ * config's current values.
+ */
+function applyMode(config, mode) {
+  const keys = presetKeys();
+  const preserved = {};
+  for (const key in config) {
+    if (key !== 'entity' && key !== 'mode' && !keys.has(key)) {
+      preserved[key] = config[key];
+    }
+  }
+  let presetValues;
+  if (mode === 'custom') {
+    presetValues = {};
+    for (const key of keys) {
+      if (config[key] !== undefined) presetValues[key] = config[key];
+    }
+  } else {
+    presetValues = presetFor(mode);
+  }
+  return { ...preserved, entity: config.entity, mode, ...presetValues };
+}
+
+/** Notify Home Assistant's card editor host that the card config changed. */
+function fireConfigChanged(element, config) {
+  element.dispatchEvent(
+    new CustomEvent('config-changed', {
+      detail: { config },
+      bubbles: true,
+      composed: true,
+    })
+  );
+}
+
 /**
  * xSchedule Card Editor
  *
@@ -164,16 +222,7 @@ class XScheduleCardEditor extends i {
       return;
     }
     
-    const mode = config.mode || 'simple';
-    const modePreset = MODE_PRESETS[mode] || MODE_PRESETS.simple;
-    
-    // Merge mode preset with config (same logic as card)
-    this.config = {
-      entity: config.entity,
-      mode,
-      ...modePreset,
-      ...config, // User config overrides preset
-    };
+    this.config = resolveConfig(config);
   }
 
   render() {
@@ -607,60 +656,10 @@ class XScheduleCardEditor extends i {
   }
 
   _modeChanged(e) {
-    const mode = e.target.value;
-    
-    // Get all keys that are in mode presets
-    const presetKeys = new Set(Object.keys(MODE_PRESETS.simple));
-    
-    // Extract current preset-related values BEFORE clearing
-    // These will be preserved when switching to custom mode
-    const currentPresetValues = {};
-    for (const key of presetKeys) {
-      if (this.config[key] !== undefined) {
-        currentPresetValues[key] = this.config[key];
-      }
-    }
-    
-    // Preserve all fields NOT in mode-presets (metadata, advanced settings, etc.)
-    const preservedFields = {};
-    for (const key in this.config) {
-      // Preserve: entity (handled separately), mode (handled separately), 
-      // and any field not in preset keys
-      if (key !== 'entity' && key !== 'mode' && !presetKeys.has(key)) {
-        preservedFields[key] = this.config[key];
-      }
-    }
-    
-    // Determine which preset values to use
-    let presetValuesToApply;
-    if (mode === 'custom') {
-      // Custom mode: preserve current preset values
-      presetValuesToApply = currentPresetValues;
-    } else {
-      // Preset mode: apply preset values
-      const modePreset = MODE_PRESETS[mode] || MODE_PRESETS.simple;
-      presetValuesToApply = modePreset;
-    }
-    
-    // Create new config: preset values override preset-related settings,
-    // but all non-preset fields are preserved
-    const newConfig = {
-      ...preservedFields, // Preserve all fields not in mode-presets
-      entity: this.config.entity,
-      mode,
-      ...presetValuesToApply, // Either current values (custom) or preset values
-    };
-    
     // Replace config entirely (don't merge with old preset-related properties)
-    this.config = newConfig;
-    
-    // Dispatch event with fresh config
-    const event = new CustomEvent('config-changed', {
-      detail: { config: this.config },
-      bubbles: true,
-      composed: true,
-    });
-    this.dispatchEvent(event);
+    this.config = applyMode(this.config, e.target.value);
+
+    fireConfigChanged(this, this.config);
   }
 
   _valueChanged(e) {
@@ -717,53 +716,15 @@ class XScheduleCardEditor extends i {
 
   _resetToDefaults() {
     if (confirm('Reset all settings to Simple mode defaults?')) {
-      // Use same logic as _modeChanged to properly reset to mode preset
-      const mode = 'simple';
-      const modePreset = MODE_PRESETS[mode] || MODE_PRESETS.simple;
-      
-      // Get all keys that are in mode presets (these will be replaced)
-      const presetKeys = new Set(Object.keys(MODE_PRESETS.simple));
-      
-      // Preserve all fields NOT in mode-presets (metadata, advanced settings, etc.)
-      const preservedFields = {};
-      for (const key in this.config) {
-        // Preserve: entity (handled separately), mode (handled separately), 
-        // and any field not in preset keys
-        if (key !== 'entity' && key !== 'mode' && !presetKeys.has(key)) {
-          preservedFields[key] = this.config[key];
-        }
-      }
-      
-      // Create new config with preset values and preserved non-preset fields
-      const newConfig = {
-        ...preservedFields, // Preserve all fields not in mode-presets
-        entity: this.config.entity,
-        mode,
-        ...modePreset,
-      };
-      
-      // Replace config entirely
-      this.config = newConfig;
-      
-      // Dispatch event with fresh config
-      const event = new CustomEvent('config-changed', {
-        detail: { config: this.config },
-        bubbles: true,
-        composed: true,
-      });
-      this.dispatchEvent(event);
+      this.config = applyMode(this.config, 'simple');
+      fireConfigChanged(this, this.config);
     }
   }
 
   _updateConfig(updates) {
     this.config = { ...this.config, ...updates };
 
-    const event = new CustomEvent('config-changed', {
-      detail: { config: this.config },
-      bubbles: true,
-      composed: true,
-    });
-    this.dispatchEvent(event);
+    fireConfigChanged(this, this.config);
   }
 
   static get styles() {

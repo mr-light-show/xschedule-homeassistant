@@ -25,14 +25,83 @@ const t=globalThis,i$1=t.trustedTypes,s$1=i$1?i$1.createPolicy("lit-html",{creat
  */const s=globalThis;class i extends y$1{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0;}createRenderRoot(){const t=super.createRenderRoot();return this.renderOptions.renderBefore??=t.firstChild,t}update(t){const r=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=B(r,this.renderRoot,this.renderOptions);}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(true);}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(false);}render(){return T}}i._$litElement$=true,i["finalized"]=true,s.litElementHydrateSupport?.({LitElement:i});const o=s.litElementPolyfillSupport;o?.({LitElement:i});(s.litElementVersions??=[]).push("4.2.1");
 
 /**
+ * MediaPlayerEntityFeature flags used by the cards.
+ *
+ * Names and values must match Home Assistant's
+ * homeassistant/components/media_player/const.py. This is enforced by
+ * tests/test_card_feature_flags.py.
+ */
+const FEATURES = {
+  PAUSE: 0x1,
+  SEEK: 0x2,
+  VOLUME_SET: 0x4,
+  VOLUME_MUTE: 0x8,
+  PREVIOUS_TRACK: 0x10,
+  NEXT_TRACK: 0x20,
+  TURN_ON: 0x80,
+  TURN_OFF: 0x100,
+  PLAY_MEDIA: 0x200,
+  SELECT_SOURCE: 0x800,
+  STOP: 0x1000,
+  PLAY: 0x4000,
+  BROWSE_MEDIA: 0x20000,
+};
+
+/** True if the media_player entity advertises the given feature flag. */
+function supportsFeature(entity, flag) {
+  const features = entity?.attributes?.supported_features || 0;
+  return (features & flag) !== 0;
+}
+
+/** True if the media_player entity is the xSchedule integration (vs. a generic player). */
+function isXSchedulePlayer(entity) {
+  if (!entity?.attributes) return false;
+  const attrs = entity.attributes;
+  return (
+    attrs.integration === 'xschedule' ||
+    attrs.playlist_songs !== undefined ||
+    attrs.queue !== undefined
+  );
+}
+
+/** Notify Home Assistant's card editor host that the card config changed. */
+function fireConfigChanged(element, config) {
+  element.dispatchEvent(
+    new CustomEvent('config-changed', {
+      detail: { config },
+      bubbles: true,
+      composed: true,
+    })
+  );
+}
+
+/**
+ * Fetch a playlist's songs via the standard media_player/browse_media
+ * WebSocket call, mapped to `{name, duration}` (duration in ms).
+ * Errors propagate; callers decide how to handle them.
+ */
+async function fetchBrowseSongs(hass, entityId, playlist) {
+  const result = await hass.callWS({
+    type: 'media_player/browse_media',
+    entity_id: entityId,
+    media_content_type: 'playlist',
+    media_content_id: playlist,
+  });
+  return (
+    result.children?.map((child) => ({
+      name: child.title,
+      duration: child.duration ? Math.round(child.duration * 1000) : 0,
+    })) || []
+  );
+}
+
+/**
  * xSchedule Playlist Browser Card for Home Assistant
  *
  * A companion card for browsing and selecting xSchedule playlists with schedule information
  */
 
-const FEATURE_PLAY_MEDIA = 0x200;    // MediaPlayerEntityFeature.PLAY_MEDIA
-const FEATURE_SELECT_SOURCE = 0x800; // MediaPlayerEntityFeature.SELECT_SOURCE
-const FEATURE_BROWSE_MEDIA = 0x20000; // MediaPlayerEntityFeature.BROWSE_MEDIA
+
 const COLLAPSE_MODES = new Set(['expanded', 'collapsed', 'playing', 'playing_soon']);
 
 function normalizeNonNegativeInteger(value, fallback) {
@@ -201,13 +270,7 @@ class XSchedulePlaylistBrowser extends i {
 
   // Feature detection helpers
   _isXSchedulePlayer() {
-    if (!this._entity) return false;
-    // Detect xSchedule player by checking for xSchedule-specific attributes
-    return (
-      this._entity.attributes.integration === 'xschedule' ||
-      this._entity.attributes.playlist_songs !== undefined ||
-      this._entity.attributes.queue !== undefined
-    );
+    return isXSchedulePlayer(this._entity);
   }
 
   _canExpandPlaylists() {
@@ -222,8 +285,7 @@ class XSchedulePlaylistBrowser extends i {
     if (this.config.expandable_playlists === false) return false;
     
     // Check if player actually supports browse_media
-    const features = this._entity.attributes.supported_features || 0;
-    return (features & FEATURE_BROWSE_MEDIA) !== 0;
+    return supportsFeature(this._entity, FEATURES.BROWSE_MEDIA);
   }
 
   async _fetchScheduleInfo(forceRefresh = false) {
@@ -729,19 +791,8 @@ class XSchedulePlaylistBrowser extends i {
 
   async _fetchPlaylistSongs(playlistName, forceRefresh = false) {
     try {
-      const result = await this._hass.callWS({
-        type: 'media_player/browse_media',
-        entity_id: this.config.entity,
-        media_content_type: 'playlist',
-        media_content_id: playlistName
-      });
-      
-      // Map browse_media children to song format (matching xSchedule format)
-      const songs = result.children?.map(child => ({
-        name: child.title,
-        lengthms: child.duration ? Math.round(child.duration * 1000) : 0
-      })) || [];
-      
+      const songs = await fetchBrowseSongs(this._hass, this.config.entity, playlistName);
+
       this._playlistSongs[playlistName] = songs;
       this.requestUpdate();
     } catch (err) {
@@ -794,24 +845,23 @@ class XSchedulePlaylistBrowser extends i {
 
     try {
       const entity = this._hass.states[this.config.entity];
-      const features = entity?.attributes?.supported_features || 0;
       
       const isXSchedule = this._isXSchedulePlayer();
       
       // For xSchedule, prefer PLAY_MEDIA
       // For generic players, prefer SELECT_SOURCE (standard way to change source)
-      if (isXSchedule && (features & FEATURE_PLAY_MEDIA)) {
+      if (isXSchedule && supportsFeature(entity, FEATURES.PLAY_MEDIA)) {
         await this._hass.callService('media_player', 'play_media', {
           entity_id: this.config.entity,
           media_content_type: 'playlist',
           media_content_id: playlistName,
         });
-      } else if (features & FEATURE_SELECT_SOURCE) {
+      } else if (supportsFeature(entity, FEATURES.SELECT_SOURCE)) {
         await this._hass.callService('media_player', 'select_source', {
           entity_id: this.config.entity,
           source: playlistName,
         });
-      } else if (features & FEATURE_PLAY_MEDIA) {
+      } else if (supportsFeature(entity, FEATURES.PLAY_MEDIA)) {
         // Fallback to PLAY_MEDIA for players that only support that
         await this._hass.callService('media_player', 'play_media', {
           entity_id: this.config.entity,
@@ -1095,12 +1145,7 @@ class XSchedulePlaylistBrowserEditor extends i {
       [target.configValue]: value,
     };
 
-    const event = new CustomEvent('config-changed', {
-      detail: { config: newConfig },
-      bubbles: true,
-      composed: true,
-    });
-    this.dispatchEvent(event);
+    fireConfigChanged(this, newConfig);
   }
 
   render() {

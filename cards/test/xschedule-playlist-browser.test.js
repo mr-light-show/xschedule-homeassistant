@@ -636,6 +636,30 @@ describe('XSchedulePlaylistBrowser', () => {
   });
 
   describe('Browse Media Song Expansion', () => {
+    it('renders song durations fetched via browse_media', async () => {
+      mockHass.states['media_player.spotify'] = createMockEntityState(
+        'media_player.spotify',
+        'playing',
+        { supported_features: 0x20000, source_list: ['My Playlist'] }
+      );
+      mockHass.callWS = stub().resolves({
+        children: [{ title: 'Song A', duration: 125 }, { title: 'Song B' }],
+      });
+      element = await createConfiguredElement(
+        'xschedule-playlist-browser',
+        { entity: 'media_player.spotify' },
+        mockHass
+      );
+      await element._fetchPlaylistSongs('My Playlist');
+      element._expandedPlaylist = 'My Playlist';
+      await element.updateComplete;
+
+      const rendered = await fixture(html`<div>${element._renderSongList('My Playlist')}</div>`);
+      const durations = [...rendered.querySelectorAll('.song-duration-compact')].map(e => e.textContent.trim());
+      expect(durations).to.deep.equal(['2:05']);
+      expect(rendered.querySelectorAll('.song-item-compact')).to.have.length(2);
+    });
+
     it('should detect BROWSE_MEDIA support for capable players', async () => {
       const config = { entity: 'media_player.spotify' };
       mockHass.states['media_player.spotify'] = createMockEntityState(
