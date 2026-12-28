@@ -99,6 +99,19 @@ describe('XScheduleCardEditor', () => {
       expect(element.config.mode).to.equal('custom');
     });
 
+    it('leaves config unset and renders nothing when given no config', async () => {
+      element = await fixture(html`
+        <xschedule-card-editor></xschedule-card-editor>
+      `);
+      element.hass = mockHass;
+
+      element.setConfig(undefined);
+      await element.updateComplete;
+
+      expect(element.config).to.equal(undefined);
+      expect(element.shadowRoot.children.length).to.equal(0);
+    });
+
     it('merges simple mode preset values', async () => {
       element = await fixture(html`
         <xschedule-card-editor></xschedule-card-editor>
