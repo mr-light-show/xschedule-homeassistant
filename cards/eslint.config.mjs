@@ -18,7 +18,7 @@ export default [
     },
   },
   {
-    ignores: ['dist/**', 'node_modules/**', 'custom_components/**'],
+    ignores: ['dist/**', 'node_modules/**'],
   },
 ];
 
