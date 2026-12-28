@@ -6,6 +6,8 @@
 
 import { LitElement, html, css } from 'lit';
 import { FEATURES, supportsFeature } from './shared/ha-features.js';
+import { isXSchedulePlayer } from './shared/xschedule-entity.js';
+import { fetchBrowseSongs } from './shared/browse-songs.js';
 
 const COLLAPSE_MODES = new Set(['expanded', 'collapsed', 'playing', 'playing_soon']);
 
@@ -175,13 +177,7 @@ class XSchedulePlaylistBrowser extends LitElement {
 
   // Feature detection helpers
   _isXSchedulePlayer() {
-    if (!this._entity) return false;
-    // Detect xSchedule player by checking for xSchedule-specific attributes
-    return (
-      this._entity.attributes.integration === 'xschedule' ||
-      this._entity.attributes.playlist_songs !== undefined ||
-      this._entity.attributes.queue !== undefined
-    );
+    return isXSchedulePlayer(this._entity);
   }
 
   _canExpandPlaylists() {
@@ -702,19 +698,8 @@ class XSchedulePlaylistBrowser extends LitElement {
 
   async _fetchPlaylistSongs(playlistName, forceRefresh = false) {
     try {
-      const result = await this._hass.callWS({
-        type: 'media_player/browse_media',
-        entity_id: this.config.entity,
-        media_content_type: 'playlist',
-        media_content_id: playlistName
-      });
-      
-      // Map browse_media children to song format (matching xSchedule format)
-      const songs = result.children?.map(child => ({
-        name: child.title,
-        lengthms: child.duration ? Math.round(child.duration * 1000) : 0
-      })) || [];
-      
+      const songs = await fetchBrowseSongs(this._hass, this.config.entity, playlistName);
+
       this._playlistSongs[playlistName] = songs;
       this.requestUpdate();
     } catch (err) {
