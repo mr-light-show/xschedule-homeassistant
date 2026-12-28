@@ -7,6 +7,13 @@ on:
     branches: [ main, develop ]
 
 jobs:
+  version-consistency:
+    name: Version Consistency
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/check-version.sh
+
   backend-tests:
     name: Backend Tests (Python)
     runs-on: ubuntu-24.04
