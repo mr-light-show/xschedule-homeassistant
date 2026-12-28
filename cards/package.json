@@ -1,6 +1,6 @@
 {
   "name": "@mr-light-show/xschedule-cards",
-  "version": "1.8.0",
+  "version": "1.9.3-dev.1",
   "description": "Lovelace cards for xSchedule Home Assistant integration",
   "main": "dist/xschedule-card.js",
   "scripts": {
