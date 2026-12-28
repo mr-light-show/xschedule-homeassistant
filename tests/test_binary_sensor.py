@@ -227,3 +227,97 @@ class TestControllerStatusEvents:
         assert "controllers" in events[0].data
         assert len(events[0].data["controllers"]) == 1
         assert events[0].data["controllers"][0]["controller"] == "Test Controller"
+
+
+class TestSetupReloadLifecycle:
+    """Regression tests: sensors must be recreated after an unload/reload."""
+
+    CONTROLLERS = [
+        {"controller": "192.168.1.101 Tree", "ip": "192.168.1.101", "result": "Ok", "failcount": "0"},
+        {"controller": "192.168.1.103 Pumpkins", "ip": "192.168.1.103", "result": "Failed", "failcount": "5"},
+    ]
+
+    def _entry(self, hass: HomeAssistant) -> MockConfigEntry:
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            title=DEFAULT_NAME,
+            data={CONF_HOST: "192.168.1.100", CONF_PORT: 80, CONF_PASSWORD: ""},
+        )
+        entry.add_to_hass(hass)
+        player = Mock()
+        player._controller_status = list(self.CONTROLLERS)
+        hass.data.setdefault(DOMAIN, {}).setdefault("entities", {})[entry.entry_id] = player
+        return entry
+
+    async def test_sensors_recreated_after_unload(self, hass: HomeAssistant):
+        """A second setup after unload must add sensors again, not skip them."""
+        from custom_components.xschedule.binary_sensor import async_setup_entry
+
+        entry = self._entry(hass)
+
+        first = Mock()
+        await async_setup_entry(hass, entry, first)
+        assert len(first.call_args[0][0]) == 2
+
+        await entry._async_process_on_unload(hass)
+
+        second = Mock()
+        await async_setup_entry(hass, entry, second)
+        second.assert_called_once()
+        assert len(second.call_args[0][0]) == 2
+
+    async def test_unload_callbacks_return_none(self, hass: HomeAssistant):
+        """HA schedules truthy on_unload return values as tasks, failing the unload."""
+        from custom_components.xschedule.binary_sensor import async_setup_entry
+
+        entry = self._entry(hass)
+        await async_setup_entry(hass, entry, Mock())
+
+        assert entry._on_unload
+        for callback_fn in list(entry._on_unload):
+            assert callback_fn() is None
+
+    async def test_unload_removes_listener(self, hass: HomeAssistant):
+        """The status-update listener must not outlive the config entry."""
+        from custom_components.xschedule.binary_sensor import async_setup_entry
+
+        entry = self._entry(hass)
+        add = Mock()
+        await async_setup_entry(hass, entry, add)
+        sensors = add.call_args[0][0]
+        await entry._async_process_on_unload(hass)
+
+        hass.bus.async_fire(
+            f"{DOMAIN}_controller_status_update",
+            {
+                "entry_id": entry.entry_id,
+                "controllers": [dict(self.CONTROLLERS[0], result="Failed")],
+            },
+        )
+        await hass.async_block_till_done()
+
+        # Old sensor must be untouched by events after unload
+        assert sensors[0].is_on is True
+
+    async def test_event_updates_existing_and_adds_new(self, hass: HomeAssistant):
+        """Events update known sensors in place and add newly seen controllers."""
+        from custom_components.xschedule.binary_sensor import async_setup_entry
+
+        entry = self._entry(hass)
+        add = Mock()
+        await async_setup_entry(hass, entry, add)
+        sensors = add.call_args[0][0]
+        assert sensors[0].is_on is True
+
+        new_controller = {"controller": "192.168.1.110 Inside", "ip": "192.168.1.110", "result": "Ok", "failcount": "0"}
+        hass.bus.async_fire(
+            f"{DOMAIN}_controller_status_update",
+            {
+                "entry_id": entry.entry_id,
+                "controllers": [dict(self.CONTROLLERS[0], result="Failed"), new_controller],
+            },
+        )
+        await hass.async_block_till_done()
+
+        assert sensors[0].is_on is False
+        assert len(add.call_args[0][0]) == 1  # only the new controller added

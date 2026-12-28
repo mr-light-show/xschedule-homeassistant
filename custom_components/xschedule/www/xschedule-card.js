@@ -1998,7 +1998,7 @@ customElements.define('xschedule-card', XScheduleCard);
 
 // Log card info to console
 console.info(
-  '%c  XSCHEDULE-CARD  \n%c  Version 1.8.0  ',
+  '%c  XSCHEDULE-CARD  \n%c  Version 1.9.3-dev.2  ',
   'color: orange; font-weight: bold; background: black',
   'color: white; font-weight: bold; background: dimgray'
 );
