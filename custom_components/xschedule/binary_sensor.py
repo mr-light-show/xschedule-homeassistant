@@ -61,10 +61,11 @@ async def async_setup_entry(
         return
 
     # Initialize sensor registry in hass.data for tracking
-    if SENSOR_REGISTRY_KEY not in hass.data:
-        hass.data[SENSOR_REGISTRY_KEY] = {}
-
-    sensor_registry = hass.data[SENSOR_REGISTRY_KEY]
+    # Fresh registry per setup: entities from a previous setup are removed on
+    # unload, so a stale registry would suppress creating the new sensors.
+    registries = hass.data.setdefault(SENSOR_REGISTRY_KEY, {})
+    sensor_registry = registries[config_entry.entry_id] = {}
+    config_entry.async_on_unload(lambda: registries.pop(config_entry.entry_id, None))
 
     # If controller status is empty, try to fetch it
     if not media_player_entity._controller_status:
@@ -138,9 +139,11 @@ async def async_setup_entry(
             async_add_entities(new_sensors, True)
             _LOGGER.info("Added %d new controller health sensors", len(new_sensors))
 
-    hass.bus.async_listen(
-        f"{DOMAIN}_controller_status_update",
-        handle_controller_update,
+    config_entry.async_on_unload(
+        hass.bus.async_listen(
+            f"{DOMAIN}_controller_status_update",
+            handle_controller_update,
+        )
     )
     _LOGGER.debug("Binary sensor platform setup completed, event listener registered")
 
