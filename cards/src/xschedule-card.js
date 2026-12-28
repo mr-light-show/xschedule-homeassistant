@@ -5,7 +5,7 @@
  */
 
 import { LitElement, html, css } from 'lit';
-import { MODE_PRESETS } from './mode-presets.js';
+import { resolveConfig } from './shared/mode-presets.js';
 
 class XScheduleCard extends LitElement {
   static get properties() {
@@ -55,16 +55,7 @@ class XScheduleCard extends LitElement {
       throw new Error('You need to define an entity');
     }
 
-    const mode = config.mode || 'simple';
-    const modePreset = MODE_PRESETS[mode] || MODE_PRESETS.simple;
-
-    // Merge mode preset with custom config
-    this.config = {
-      entity: config.entity,
-      mode,
-      ...modePreset,
-      ...config, // User config overrides preset
-    };
+    this.config = resolveConfig(config);
   }
 
   connectedCallback() {

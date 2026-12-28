@@ -90,3 +90,49 @@ export const MODE_PRESETS = {
   },
 };
 
+
+/** Preset for a mode; unknown modes fall back to `simple`. */
+export function presetFor(mode) {
+  return MODE_PRESETS[mode] || MODE_PRESETS.simple;
+}
+
+/** Config keys controlled by mode presets. */
+export function presetKeys() {
+  return new Set(Object.keys(MODE_PRESETS.simple));
+}
+
+/** Expand a (possibly partial) saved config: preset values, then user overrides. */
+export function resolveConfig(config) {
+  const mode = config.mode || 'simple';
+  return {
+    entity: config.entity,
+    mode,
+    ...presetFor(mode),
+    ...config, // User config overrides preset
+  };
+}
+
+/**
+ * Build the config for switching to `mode`. Non-preset fields are preserved;
+ * preset keys take the mode's values, except `custom` which keeps the
+ * config's current values.
+ */
+export function applyMode(config, mode) {
+  const keys = presetKeys();
+  const preserved = {};
+  for (const key in config) {
+    if (key !== 'entity' && key !== 'mode' && !keys.has(key)) {
+      preserved[key] = config[key];
+    }
+  }
+  let presetValues;
+  if (mode === 'custom') {
+    presetValues = {};
+    for (const key of keys) {
+      if (config[key] !== undefined) presetValues[key] = config[key];
+    }
+  } else {
+    presetValues = presetFor(mode);
+  }
+  return { ...preserved, entity: config.entity, mode, ...presetValues };
+}
